@@ -43,7 +43,7 @@ These local builds are for testing on the Mac that built them. They are not nota
 
 ## Setup
 
-1. Open the sidebar icon in the menu bar. There is no Dock icon.
+1. Click the stacked tabs for SaberGlow or the boxed ⌘ for SaberKeys in the menu bar. Neither app has a Dock icon.
 2. Choose **Open Accessibility Settings** and enable your app under **Privacy & Security → Accessibility**. Add the app with **+** if necessary. Each app has separate preferences and permissions. A rebuilt local app may require approval again.
 3. In Safari, switch to vertical tabs. The highlighter starts on. Choose an outline, a strip or both and adjust the color, widths, radius, padding and optional 10% tint. **Restore Style Defaults** resets appearance only.
 4. In SaberKeys, enable **Safari only ⇧⌘P → ⌘K** if desired. It starts off. The shortcut uses the physical ANSI P and K positions. Extra Control, Option or Fn combinations pass through.

@@ -5,14 +5,35 @@ private enum AppIdentity {
     static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
         ?? Bundle.main.bundleURL.deletingPathExtension().lastPathComponent
 
+    #if REMAPPER
+    static let menuIcon = Image(systemName: "command.square")
+    #else
+    static let menuIcon: Image = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            for y in [1, 15] {
+                NSBezierPath(roundedRect: NSRect(x: 3, y: y, width: 12, height: 2),
+                             xRadius: 1, yRadius: 1).fill()
+            }
+            let row = NSBezierPath(roundedRect: NSRect(x: 1.75, y: 5.75, width: 14.5, height: 6.5),
+                                   xRadius: 2, yRadius: 2)
+            row.lineWidth = 1.5
+            row.stroke()
+            NSBezierPath(roundedRect: NSRect(x: 4, y: 7.5, width: 2, height: 3),
+                         xRadius: 1, yRadius: 1).fill()
+            return true
+        }
+        image.isTemplate = true
+        return Image(nsImage: image).renderingMode(.template)
+    }()
+    #endif
+
     static let icon: Image = {
         guard let file = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
               let url = Bundle.main.url(forResource: file, withExtension: nil),
               let image = NSImage(contentsOf: url) else {
             return Image(systemName: "sidebar.left")
         }
-        // MenuBarExtra uses the image's intrinsic point size.
-        image.size = NSSize(width: 18, height: 18)
         image.isTemplate = false
         return Image(nsImage: image).renderingMode(.original)
     }()
@@ -25,7 +46,7 @@ struct TabApp: App {
         MenuBarExtra {
             SettingsPanel(model: controller)
         } label: {
-            AppIdentity.icon.accessibilityLabel(Text(AppIdentity.name))
+            AppIdentity.menuIcon.accessibilityLabel(Text(AppIdentity.name))
         }.menuBarExtraStyle(.window)
     }
 }

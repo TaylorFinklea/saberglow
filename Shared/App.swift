@@ -1,0 +1,100 @@
+import SwiftUI
+import ServiceManagement
+
+@main
+struct TabApp: App {
+    @StateObject private var controller = Controller()
+    var body: some Scene {
+        MenuBarExtra(Bundle.main.bundleURL.deletingPathExtension().lastPathComponent,
+                     systemImage: "sidebar.left") {
+            SettingsPanel(model: controller)
+        }.menuBarExtraStyle(.window)
+    }
+}
+
+struct SettingsPanel: View {
+    @ObservedObject var model: Controller
+    private let pink = Color(red: 1, green: 79/255, blue: 216/255)
+    private let pale = Color(red: 216/255, green: 220/255, blue: 240/255)
+    private var accent: Color { Color(nsColor: model.style.color) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Image(systemName: "sidebar.left").font(.title2).foregroundStyle(pink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Safari")
+                        .font(.headline)
+                    Text(model.status).font(.caption).foregroundStyle(pale.opacity(0.8))
+                }
+                Spacer()
+                Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain)
+            }
+            if !model.trusted {
+                Text("Allow Accessibility to locate the selected Safari tab.").font(.callout)
+                Button("Open Accessibility Settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                }
+            }
+            Toggle("Highlight active tab", isOn: $model.enabled)
+            #if REMAPPER
+            Toggle("Safari only     ⇧⌘P  →  ⌘K", isOn: $model.remap)
+            if model.keyFailed {
+                Text("Shortcut paused. Check Accessibility and device policy, then toggle it off and on.").foregroundStyle(.orange)
+            }
+            #endif
+            Divider()
+            HStack {
+                Label("Selected tab", systemImage: "safari")
+                Spacer()
+                Image(systemName: "xmark").font(.caption)
+            }
+            .padding(.horizontal, 12).frame(height: 36)
+            .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.08)))
+            .padding(model.style.padding)
+            .background(RoundedRectangle(cornerRadius: model.style.radius).fill(accent.opacity(model.style.tint ? 0.1 : 0)))
+            .overlay {
+                if model.style.mark != .strip {
+                    RoundedRectangle(cornerRadius: model.style.radius).strokeBorder(accent, lineWidth: model.style.width)
+                }
+            }
+            .overlay(alignment: .leading) {
+                if model.style.mark != .outline {
+                    Capsule().fill(accent).frame(width: model.style.strip).padding(.vertical, 6)
+                }
+            }
+            Picker("Style", selection: $model.style.mark) {
+                ForEach(Mark.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden()
+            ColorPicker("Highlight color", selection: Binding(get: { accent }, set: {
+                model.style.color = NSColor($0)
+            }), supportsOpacity: false)
+            slider("Outline", $model.style.width, 1...6)
+            slider("Accent strip", $model.style.strip, 1...8)
+            slider("Corners", $model.style.radius, 0...18)
+            slider("Padding", $model.style.padding, 0...6)
+            Toggle("10% background tint", isOn: $model.style.tint)
+            Divider()
+            Toggle("Launch at login", isOn: Binding(get: {
+                model.login == .enabled || model.login == .requiresApproval
+            }, set: model.setLogin))
+            if model.login == .requiresApproval {
+                Button("Approve in Login Items") { SMAppService.openSystemSettingsLoginItems() }
+            }
+            if let error = model.loginError { Text(error).font(.caption).foregroundStyle(.orange) }
+            Button("Restore Style Defaults") { model.style = Style() }.frame(maxWidth: .infinity)
+        }
+        .toggleStyle(.switch).controlSize(.small).tint(pink)
+        .padding(18).frame(width: 320)
+        .foregroundStyle(pale).background(Color(red: 13/255, green: 13/255, blue: 21/255))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func slider(_ label: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        HStack {
+            Text(label).frame(width: 78, alignment: .leading)
+            Slider(value: value, in: range, step: 1)
+            Text("\(Int(value.wrappedValue)) pt").monospacedDigit().frame(width: 36, alignment: .trailing)
+        }
+    }
+}

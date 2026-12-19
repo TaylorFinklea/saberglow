@@ -1,0 +1,7 @@
+build/
+DerivedData/
+xcuserdata/
+*.xcarchive
+.DS_Store
+.docs/ai/handoff.md
+.tickets/

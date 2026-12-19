@@ -1,0 +1,38 @@
+name: SaberGlow
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "27.3"
+    SWIFT_VERSION: "5.0"
+    ARCHS: arm64
+    ENABLE_HARDENED_RUNTIME: YES
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_LSUIElement: YES
+    INFOPLIST_FILE: Info.plist
+    INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+    ENABLE_APP_SANDBOX: NO
+  configs:
+    Release:
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: debugging
+targets:
+  SaberGlow:
+    type: application
+    platform: macOS
+    sources: [Shared, Icons/SaberGlow.icns]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.taylorfinklea.SaberGlow
+    scheme: {}
+  SaberKeys:
+    type: application
+    platform: macOS
+    sources: [Shared, Full, Icons/SaberKeys.icns]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.taylorfinklea.SaberKeys
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) REMAPPER"
+    scheme: {}

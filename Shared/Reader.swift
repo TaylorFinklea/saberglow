@@ -50,14 +50,29 @@ final class Reader {
         (get(tab, "AXValue") as? NSNumber)?.intValue == 1
     }
 
-    // AXVisibleChildren includes rows underneath pinned tabs. Check the actual hit target.
-    private func hits(_ tab: AXUIElement, x: CGFloat, y: CGFloat) -> Bool {
+    enum Hit { case tab, sidebar, other }
+
+    // AXVisibleChildren also includes rows underneath pinned tabs.
+    private func hit(_ tab: AXUIElement, sidebar: AXUIElement, x: CGFloat, y: CGFloat) -> Hit {
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &hit) == .success,
-              let hit else { return false }
-        if CFEqual(hit, tab) { return true }
-        guard let parent = get(hit, "AXParent") else { return false }
-        return CFEqual(parent, tab)
+              let hit else { return .other }
+        if CFEqual(hit, tab) { return .tab }
+        if CFEqual(hit, sidebar) { return .sidebar }
+        guard let parent = get(hit, "AXParent"), CFEqual(parent, tab) else { return .other }
+        return .tab
+    }
+
+    static func visibleFrame(_ rect: CGRect, hit: (CGFloat) -> Hit) -> CGRect? {
+        guard hit(rect.midY) == .tab, hit(rect.minY + 2) == .tab else { return nil }
+        switch hit(rect.maxY - 2) {
+        case .tab: return rect
+        case .other: return nil
+        case .sidebar:
+            // Safari includes 4 pt of group spacing in the last tab's 40 pt AX row.
+            guard rect.height == 40, hit(rect.maxY - 6) == .tab else { return nil }
+            return CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 36)
+        }
     }
 
     func sample() -> Placement? {
@@ -73,17 +88,17 @@ final class Reader {
         else { return nil }
         let tabs = children(list)
         if let last, tabs.contains(last), selected(last) {
-            return placement(last, box.intersection(bounds))
+            return placement(last, sidebar: list, rail: box.intersection(bounds))
         }
         last = cursor.find(tabs, before: deadline) { get($0, "AXSubrole") as? String == "AXTabButton" && selected($0) }
-        return last.flatMap { placement($0, box.intersection(bounds)) }
+        return last.flatMap { placement($0, sidebar: list, rail: box.intersection(bounds)) }
     }
 
-    private func placement(_ tab: AXUIElement, _ rail: CGRect) -> Placement? {
-        guard let rect = frame(tab), rail.contains(rect),
-              hits(tab, x: rect.midX, y: rect.midY),
-              hits(tab, x: rect.midX, y: rect.minY + 2),
-              hits(tab, x: rect.midX, y: rect.maxY - 2) else { return nil }
-        return Placement(tab: rect, rail: rail)
+    private func placement(_ tab: AXUIElement, sidebar: AXUIElement, rail: CGRect) -> Placement? {
+        guard let rect = frame(tab), rail.contains(rect) else { return nil }
+        let visible = Self.visibleFrame(rect) { y in
+            hit(tab, sidebar: sidebar, x: rect.midX, y: y)
+        }
+        return visible.map { Placement(tab: $0, rail: rail) }
     }
 }

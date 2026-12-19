@@ -29,6 +29,20 @@ for (x,y,width) in [(18,572,36),(-1300,-250,244),(2200,1600,36)] {
     expect(Placement(tab:tab,rail:tab.offsetBy(dx:0,dy:8)).panelFrame(primaryTop:1440,padding:2) == nil,"occluded")
     expect(Placement(tab:tab,rail:tab.offsetBy(dx:0,dy:100)).panelFrame(primaryTop:1440,padding:2) == nil,"hidden")
 }
+for width: CGFloat in [36, 333] {
+    let row = CGRect(x: 18, y: -100, width: width, height: 40)
+    let face = CGRect(x: 18, y: -100, width: width, height: 36)
+    expect(Reader.visibleFrame(row) { $0 >= face.maxY ? .sidebar : .tab } == face, "group end")
+    expect(Reader.visibleFrame(row) { _ in .tab } == row, "full group header")
+    expect(Reader.visibleFrame(face) { _ in .tab } == face, "ordinary tab")
+    expect(Reader.visibleFrame(face) { $0 >= face.maxY - 2 ? .sidebar : .tab } == nil, "clipped normal row")
+    expect(Reader.visibleFrame(row) { $0 >= face.maxY ? .other : .tab } == nil, "covered group end")
+    expect(Reader.visibleFrame(row) { $0 >= face.maxY - 2 ? .sidebar : .tab } == nil, "hidden edge")
+    for y in [row.minY + 2, row.midY, face.maxY - 2] {
+        expect(Reader.visibleFrame(row) { $0 == y ? .other : ($0 >= face.maxY ? .sidebar : .tab) } == nil,
+               "obscured group tab")
+    }
+}
 expect(Set(SampleState.notifications) == ["AXFocusedWindowChanged", "AXWindowMoved",
     "AXWindowResized", "AXSelectedChildrenChanged", "AXSelectedRowsChanged"], "tab and geometry notifications")
 var sample = SampleState.reading

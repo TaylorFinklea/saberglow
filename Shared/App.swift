@@ -1,13 +1,31 @@
 import SwiftUI
 import ServiceManagement
 
+private enum AppIdentity {
+    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
+        ?? Bundle.main.bundleURL.deletingPathExtension().lastPathComponent
+
+    static let icon: Image = {
+        guard let file = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
+              let url = Bundle.main.url(forResource: file, withExtension: nil),
+              let image = NSImage(contentsOf: url) else {
+            return Image(systemName: "sidebar.left")
+        }
+        // MenuBarExtra uses the image's intrinsic point size.
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = false
+        return Image(nsImage: image).renderingMode(.original)
+    }()
+}
+
 @main
 struct TabApp: App {
     @StateObject private var controller = Controller()
     var body: some Scene {
-        MenuBarExtra(Bundle.main.bundleURL.deletingPathExtension().lastPathComponent,
-                     systemImage: "sidebar.left") {
+        MenuBarExtra {
             SettingsPanel(model: controller)
+        } label: {
+            AppIdentity.icon.accessibilityLabel(Text(AppIdentity.name))
         }.menuBarExtraStyle(.window)
     }
 }
@@ -21,9 +39,10 @@ struct SettingsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Image(systemName: "sidebar.left").font(.title2).foregroundStyle(pink)
+                AppIdentity.icon.resizable().interpolation(.high)
+                    .frame(width: 28, height: 28).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Safari")
+                    Text(AppIdentity.name)
                         .font(.headline)
                     Text(model.status).font(.caption).foregroundStyle(pale.opacity(0.8))
                 }

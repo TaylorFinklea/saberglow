@@ -18,7 +18,11 @@ struct ScanCursor {
     }
 }
 
-final class Reader {
+protocol TabReader: AnyObject {
+    func sample() -> Placement?
+}
+
+final class Reader: TabReader {
     private var cursor = ScanCursor()
     private let app: AXUIElement
     private let system = AXUIElementCreateSystemWide()
@@ -51,6 +55,7 @@ final class Reader {
     }
 
     enum Hit { case tab, sidebar, other }
+    static let spacing: ClosedRange<CGFloat> = 2...12
 
     // AXVisibleChildren also includes rows underneath pinned tabs.
     private func hit(_ tab: AXUIElement, sidebar: AXUIElement, x: CGFloat, y: CGFloat) -> Hit {
@@ -63,15 +68,20 @@ final class Reader {
         return .tab
     }
 
-    static func visibleFrame(_ rect: CGRect, hit: (CGFloat) -> Hit) -> CGRect? {
+    // `ordinary` supplies the height of a neighboring tab without group spacing.
+    static func visibleFrame(_ rect: CGRect, ordinary: () -> CGFloat?, hit: (CGFloat) -> Hit) -> CGRect? {
         guard hit(rect.midY) == .tab, hit(rect.minY + 2) == .tab else { return nil }
         switch hit(rect.maxY - 2) {
         case .tab: return rect
         case .other: return nil
         case .sidebar:
-            // Safari includes 4 pt of group spacing in the last tab's 40 pt AX row.
-            guard rect.height == 40, hit(rect.maxY - 6) == .tab else { return nil }
-            return CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 36)
+            // Safari includes group spacing in the last tab's AX row, 4 pt of 40 in Safari 27.3.
+            // Trim only when the tab ends exactly where an ordinary one would. Otherwise it is clipped.
+            guard let height = ordinary() ?? (rect.height == 40 ? 36 : nil),
+                  spacing.contains(rect.height - height),
+                  hit(rect.minY + height - 2) == .tab, hit(rect.minY + height + 1) == .sidebar
+            else { return nil }
+            return CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: height)
         }
     }
 
@@ -88,17 +98,25 @@ final class Reader {
         else { return nil }
         let tabs = children(list)
         if let last, tabs.contains(last), selected(last) {
-            return placement(last, sidebar: list, rail: box.intersection(bounds))
+            return placement(last, among: tabs, sidebar: list, rail: box.intersection(bounds), before: deadline)
         }
         last = cursor.find(tabs, before: deadline) { get($0, "AXSubrole") as? String == "AXTabButton" && selected($0) }
-        return last.flatMap { placement($0, sidebar: list, rail: box.intersection(bounds)) }
+        return last.flatMap { placement($0, among: tabs, sidebar: list, rail: box.intersection(bounds), before: deadline) }
     }
 
-    private func placement(_ tab: AXUIElement, sidebar: AXUIElement, rail: CGRect) -> Placement? {
+    private func placement(_ tab: AXUIElement, among tabs: [AXUIElement], sidebar: AXUIElement,
+                           rail: CGRect, before deadline: TimeInterval) -> Placement? {
         guard let rect = frame(tab), rail.contains(rect) else { return nil }
-        let visible = Self.visibleFrame(rect) { y in
+        let visible = Self.visibleFrame(rect, ordinary: {
+            for other in tabs where ProcessInfo.processInfo.systemUptime < deadline {
+                if let size = frame(other)?.size, size.width == rect.width,
+                   Self.spacing.contains(rect.height - size.height),
+                   get(other, "AXSubrole") as? String == "AXTabButton" { return size.height }
+            }
+            return nil
+        }, hit: { y in
             hit(tab, sidebar: sidebar, x: rect.midX, y: y)
-        }
+        })
         return visible.map { Placement(tab: $0, rail: rail) }
     }
 }

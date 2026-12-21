@@ -132,8 +132,8 @@ struct SettingsPanel: View {
 
     private func slider(_ label: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
         HStack {
-            Text(label).frame(width: 78, alignment: .leading)
-            Slider(value: value, in: range, step: 1)
+            Text(label).frame(width: 78, alignment: .leading).accessibilityHidden(true)
+            Slider(value: value, in: range, step: 1) { Text(label) }.labelsHidden()
             Text("\(Int(value.wrappedValue)) pt").monospacedDigit().frame(width: 36, alignment: .trailing)
         }
     }

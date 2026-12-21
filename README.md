@@ -15,9 +15,9 @@ Both apps require Apple Silicon and **macOS 27.3 or newer**. This minimum applie
 
 Local builds and automated checks have run on macOS 27.3 with Xcode 27.3. Safari 27.3 is the version used for tab detection checks. Newer macOS versions meet the installation requirement but have not been tested.
 
-## Install a published release
+## Install
 
-Once a release is available, use one of these commands.
+Use one of these commands.
 
 ```sh
 brew install --cask taylorfinklea/tap/saberglow

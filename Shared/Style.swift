@@ -35,6 +35,24 @@ struct Style: Codable, Equatable {
     }
 }
 
+extension Style {
+    // Read each field on its own so a missing or unknown one never discards the rest.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? saved.decode(T.self, forKey: key)) ?? fallback
+        }
+        mark = read(.mark, mark)
+        width = read(.width, width)
+        strip = read(.strip, strip)
+        radius = read(.radius, radius)
+        padding = read(.padding, padding)
+        tint = read(.tint, tint)
+        rgb = read(.rgb, rgb)
+    }
+}
+
 struct Placement: Equatable {
     let tab: CGRect
     let rail: CGRect

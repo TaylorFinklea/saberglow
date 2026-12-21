@@ -32,16 +32,33 @@ for (x,y,width) in [(18,572,36),(-1300,-250,244),(2200,1600,36)] {
 for width: CGFloat in [36, 333] {
     let row = CGRect(x: 18, y: -100, width: width, height: 40)
     let face = CGRect(x: 18, y: -100, width: width, height: 36)
-    expect(Reader.visibleFrame(row) { $0 >= face.maxY ? .sidebar : .tab } == face, "group end")
-    expect(Reader.visibleFrame(row) { _ in .tab } == row, "full group header")
-    expect(Reader.visibleFrame(face) { _ in .tab } == face, "ordinary tab")
-    expect(Reader.visibleFrame(face) { $0 >= face.maxY - 2 ? .sidebar : .tab } == nil, "clipped normal row")
-    expect(Reader.visibleFrame(row) { $0 >= face.maxY ? .other : .tab } == nil, "covered group end")
-    expect(Reader.visibleFrame(row) { $0 >= face.maxY - 2 ? .sidebar : .tab } == nil, "hidden edge")
+    expect(Reader.visibleFrame(row, ordinary: { 36 }) { $0 >= face.maxY ? .sidebar : .tab } == face, "group end")
+    expect(Reader.visibleFrame(row, ordinary: { 36 }) { _ in .tab } == row, "full group header")
+    expect(Reader.visibleFrame(face, ordinary: { nil }) { _ in .tab } == face, "ordinary tab")
+    expect(Reader.visibleFrame(face, ordinary: { nil }) { $0 >= face.maxY - 2 ? .sidebar : .tab } == nil, "clipped normal row")
+    expect(Reader.visibleFrame(row, ordinary: { 36 }) { $0 >= face.maxY ? .other : .tab } == nil, "covered group end")
+    expect(Reader.visibleFrame(row, ordinary: { 36 }) { $0 >= face.maxY - 2 ? .sidebar : .tab } == nil, "hidden edge")
+    expect(Reader.visibleFrame(row, ordinary: { nil }) { $0 >= face.maxY ? .sidebar : .tab } == face, "known group end")
+    let tall = CGRect(x: 18, y: -100, width: width, height: 50)
+    expect(Reader.visibleFrame(tall, ordinary: { 44 }) { $0 >= tall.minY + 44 ? .sidebar : .tab }?.height == 44,
+           "group end at another size")
+    expect(Reader.visibleFrame(tall, ordinary: { 44 }) { $0 >= tall.minY + 47 ? .sidebar : .tab } == nil,
+           "clipped tab at another size")
+    expect(Reader.visibleFrame(tall, ordinary: { nil }) { $0 >= tall.minY + 44 ? .sidebar : .tab } == nil,
+           "unknown spacing")
     for y in [row.minY + 2, row.midY, face.maxY - 2] {
-        expect(Reader.visibleFrame(row) { $0 == y ? .other : ($0 >= face.maxY ? .sidebar : .tab) } == nil,
+        expect(Reader.visibleFrame(row, ordinary: { 36 }) { $0 == y ? .other : ($0 >= face.maxY ? .sidebar : .tab) } == nil,
                "obscured group tab")
     }
+}
+for (key, changed) in [("tint", nil), ("mark", "Future")] as [(String, String?)] {
+    var custom = Style()
+    custom.width = 5
+    custom.rgb = 0x00FF00
+    var saved = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(custom)) as! [String: Any]
+    saved[key] = changed
+    defaults.set(try! JSONSerialization.data(withJSONObject: saved), forKey: "style")
+    expect(Style.load(defaults) == custom, "keep other fields without a readable \(key)")
 }
 expect(Set(SampleState.notifications) == ["AXFocusedWindowChanged", "AXWindowMoved",
     "AXWindowResized", "AXSelectedChildrenChanged", "AXSelectedRowsChanged"], "tab and geometry notifications")
@@ -112,4 +129,92 @@ overlay.show(Placement(tab:tab,rail:tab.insetBy(dx:-8,dy:-80)),style:Style())
 expect(overlay.isVisible && overlay.frame.size == CGSize(width:40,height:40), "show panel")
 overlay.show(nil,style:Style())
 expect(!overlay.isVisible,"hide panel")
+
+// Drive the controller with a stand-in for macOS and Safari.
+final class FakeReader: TabReader {
+    private let lock = NSLock()
+    private var placement: Placement?
+    private var pause = 0.0
+    private var held = false
+    let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), finished = DispatchSemaphore(value: 0)
+    var result: Placement? {
+        get { lock.withLock { placement } }
+        set { lock.withLock { placement = newValue } }
+    }
+    var delay: Double {
+        get { lock.withLock { pause } }
+        set { lock.withLock { pause = newValue } }
+    }
+    func holdNext() { lock.withLock { held = true } }
+    func sample() -> Placement? {
+        let (value, wait, hold) = lock.withLock { defer { held = false }; return (placement, pause, held) }
+        Thread.sleep(forTimeInterval: wait)
+        if hold { started.signal(); release.wait(); finished.signal() }
+        return value
+    }
+}
+func wait(_ limit: TimeInterval = 3, until done: () -> Bool) -> Bool {
+    let end = Date() + limit
+    while Date() < end {
+        if done() { return true }
+        RunLoop.main.run(until: Date() + 0.01)
+    }
+    return done()
+}
+for key in ["highlight", "remap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
+let placed = Placement(tab: tab, rail: tab.insetBy(dx: -8, dy: -80))
+let fake = FakeReader()
+fake.result = placed
+var access = false
+var front: pid_t? = nil
+var logins = 0
+var answers: [AXError] = []
+var asked: [String] = []
+let controller = Controller(system: System(
+    trusted: { access }, safari: { front }, login: { logins += 1; return .notRegistered },
+    reader: { _ in fake },
+    subscribe: { _, _, name, _ in asked.append(name); return answers.isEmpty ? .success : answers.removeFirst() }))
+expect(controller.status == "Accessibility needed" && !controller.overlay.isVisible, "no access")
+access = true
+controller.reconcile()
+expect(controller.status == "Waiting for Safari" && asked.isEmpty, "Safari in background")
+
+answers = [.success, .cannotComplete, .notificationUnsupported]
+front = getpid()
+controller.reconcile()
+expect(asked == Array(SampleState.notifications.prefix(2)), "stop asking an unresponsive Safari")
+asked = []
+controller.reconcile()
+expect(asked == Array(SampleState.notifications.dropFirst(2)) + [SampleState.notifications[1]], "retry missing notifications")
+asked = []
+controller.reconcile()
+expect(asked.isEmpty, "subscribe once and drop unsupported")
+expect(wait { controller.overlay.isVisible } && controller.status == "Tracking selected tab", "track tab")
+
+fake.result = nil
+expect(wait { !controller.overlay.isVisible } && controller.status == "No visible vertical tab", "tab disappears")
+fake.result = placed
+expect(wait { controller.overlay.isVisible }, "tab returns")
+fake.delay = 0.5
+expect(wait { !controller.overlay.isVisible }, "hide while Safari is slow")
+fake.delay = 0
+expect(wait { controller.overlay.isVisible }, "recover from slow Safari")
+front = nil
+controller.reconcile()
+expect(!controller.overlay.isVisible && controller.status == "Waiting for Safari", "hide when Safari loses focus")
+front = getpid()
+controller.reconcile()
+expect(asked == SampleState.notifications && wait { controller.overlay.isVisible }, "resume with Safari")
+fake.holdNext()
+expect(wait { fake.started.wait(timeout: .now()) == .success }, "read in flight")
+controller.enabled = false
+expect(!controller.overlay.isVisible && controller.status == "Highlight off", "switch off")
+fake.release.signal()
+fake.finished.wait()
+_ = wait(0.2) { controller.overlay.isVisible }
+expect(!controller.overlay.isVisible, "ignore a read that finishes after switching off")
+expect(logins == 1, "no login check while tracking")
+NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: nil)
+expect(logins == 2, "check login when the panel opens")
+for key in ["highlight", "remap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
 print("\(checks) checks passed")

@@ -2,8 +2,8 @@
 As of 2026-12-30
 
 ## Now
-### [done] Slack desktop shortcut
-- SaberKeys can remap ⇧⌘P to ⌘K independently in Slack and Safari in local builds
+### [done] 1.1.0 Slack desktop shortcut
+- SaberKeys can remap ⇧⌘P to ⌘K independently in Slack and Safari
 
 ### [done] 1.0.1 fixes
 - Published for direct download and Homebrew
@@ -11,7 +11,7 @@ As of 2026-12-30
 ## Needs you
 
 ## Recently delivered
-- 2026-12-30 Added an opt-in Slack shortcut locally
+- 2026-12-30 Published both apps at 1.1.0 for direct download and Homebrew
 - 2026-12-22 SaberGlow and SaberKeys 1.0.1 published with updated Homebrew casks
 - 2026-12-21 SaberGlow and SaberKeys 1.0.0 published with Homebrew casks
 

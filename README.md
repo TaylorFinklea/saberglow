@@ -2,8 +2,6 @@
 
 SaberGlow marks the active vertical tab in Safari with a bright outline, a left accent strip, or both. SaberKeys includes the same highlighter and an optional shortcut that sends ⌘K when you press ⇧⌘P in Safari or the Slack desktop app. The highlighter and shortcut have independent switches.
 
-**Unreleased:** Slack support requires a local build from this branch. The 1.0.1 downloads and Homebrew casks support the Safari shortcut only.
-
 | App | Homebrew cask | Bundle ID |
 | --- | --- | --- |
 | SaberGlow | `taylorfinklea/tap/saberglow` | `io.taylorfinklea.SaberGlow` |

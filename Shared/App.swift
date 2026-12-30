@@ -83,7 +83,9 @@ struct SettingsPanel: View {
             Toggle("Highlight active tab", isOn: $model.enabled)
             #if REMAPPER
             Toggle("Safari     ⇧⌘P  →  ⌘K", isOn: $model.remap)
+            Toggle("Safari     ⌘K  →  ⌃⌥⇧⌘K", isOn: $model.safariHyperK)
             Toggle("Slack     ⇧⌘P  →  ⌘K", isOn: $model.slackRemap)
+            Toggle("Slack     ⌘K  →  ⌃⌥⇧⌘K", isOn: $model.slackHyperK)
             if model.shortcutPaused {
                 Text("All shortcuts paused.").foregroundStyle(.orange)
                 Button("Resume Shortcuts") { model.resumeShortcuts() }

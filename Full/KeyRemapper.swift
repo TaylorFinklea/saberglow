@@ -1,24 +1,47 @@
 import Cocoa
 import Carbon.HIToolbox
 
-struct Shortcut {
-    private var held = false
+struct Mappings: Equatable {
+    var palette = false
+    var hyperK = false
+    var enabled: Bool { palette || hyperK }
+}
 
-    // False consumes a repeat from an already mapped press after modifiers change.
-    mutating func apply(_ event: CGEvent, type: CGEventType, active: Bool) -> Bool {
-        guard event.getIntegerValueField(.keyboardEventKeycode) == kVK_ANSI_P else { return true }
+struct Shortcut {
+    private var holdingP = false
+    private var holdingK = false
+
+    // Decide once from the physical key. A rewritten P never goes through the K rule.
+    mutating func apply(_ event: CGEvent, type: CGEventType, active: Bool, mappings: Mappings) -> Bool {
+        let code = event.getIntegerValueField(.keyboardEventKeycode)
+        let isP = code == kVK_ANSI_P
+        guard isP || code == kVK_ANSI_K else { return true }
+        let modifiers: CGEventFlags = [.maskCommand, .maskShift, .maskAlternate, .maskControl, .maskSecondaryFn]
         if type == .keyDown {
-            let modifiers: CGEventFlags = [.maskCommand, .maskShift, .maskAlternate, .maskControl, .maskSecondaryFn]
-            let exact = active && event.flags.intersection(modifiers) == [.maskCommand, .maskShift]
-            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { held = exact }
-            if held && !exact { return false }
+            let required: CGEventFlags = isP ? [.maskCommand, .maskShift] : .maskCommand
+            let exact = active && (isP ? mappings.palette : mappings.hyperK)
+                && event.flags.intersection(modifiers) == required
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                if isP { holdingP = exact } else { holdingK = exact }
+            } else if (isP ? holdingP : holdingK) && !exact {
+                return false
+            }
         }
-        defer { if type == .keyUp { held = false } }
-        guard held else { return true }
-        event.setIntegerValueField(.keyboardEventKeycode, value: Int64(kVK_ANSI_K))
-        event.flags.remove(.maskShift)
-        var character: UniChar = event.flags.contains(.maskAlphaShift) ? 75 : 107
-        event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &character)
+        guard isP ? holdingP : holdingK else { return true }
+        if type == .keyUp {
+            if isP { holdingP = false } else { holdingK = false }
+        }
+        if isP {
+            event.setIntegerValueField(.keyboardEventKeycode, value: Int64(kVK_ANSI_K))
+            event.flags.remove(.maskShift)
+            var character: UniChar = event.flags.contains(.maskAlphaShift) ? 75 : 107
+            event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &character)
+        } else {
+            event.flags = event.flags.subtracting(modifiers).union([.maskCommand, .maskControl, .maskAlternate, .maskShift])
+            // Discard any cached text so AppKit derives native Hyper K characters.
+            var empty: UniChar = 0
+            event.keyboardSetUnicodeString(stringLength: 0, unicodeString: &empty)
+        }
         return true
     }
 }
@@ -26,19 +49,21 @@ struct Shortcut {
 protocol ShortcutTargeting {
     var paused: Bool { get }
     func resetPause()
-    func setTarget(_ target: pid_t?) -> Bool
+    func setTarget(_ target: pid_t?, mappings: Mappings) -> Bool
 }
 
 final class KeyRemapper: ShortcutTargeting {
     private var tap: CFMachPort?
     private var shortcut = Shortcut()
+    private var mappings = Mappings()
     private var pid: pid_t?
     private(set) var paused = false
 
     func resetPause() { paused = false }
 
-    func setTarget(_ target: pid_t?) -> Bool {
+    func setTarget(_ target: pid_t?, mappings: Mappings) -> Bool {
         if target != nil && paused { return false }
+        self.mappings = mappings
         if target == pid, let tap, CFMachPortIsValid(tap) { return CGEvent.tapIsEnabled(tap: tap) }
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
@@ -55,7 +80,8 @@ final class KeyRemapper: ShortcutTargeting {
                     else if !owner.paused, let tap = owner.tap { CGEvent.tapEnable(tap: tap, enable: true) }
                 } else {
                     let pass = owner.shortcut.apply(event, type: type,
-                        active: NSWorkspace.shared.frontmostApplication?.processIdentifier == owner.pid)
+                        active: NSWorkspace.shared.frontmostApplication?.processIdentifier == owner.pid,
+                        mappings: owner.mappings)
                     if !pass { return nil }
                 }
                 return Unmanaged.passUnretained(event)

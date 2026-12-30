@@ -1,6 +1,8 @@
 # SaberGlow and SaberKeys
 
-SaberGlow marks the active vertical tab in Safari with a bright outline, a left accent strip, or both. SaberKeys includes the same highlighter and an optional shortcut that sends ⌘K when you press ⇧⌘P in Safari or the Slack desktop app. The highlighter and shortcut have independent switches.
+SaberGlow marks the active vertical tab in Safari with a bright outline, a left accent strip, or both. SaberKeys includes the same highlighter and an optional shortcut that sends ⌘K when you press ⇧⌘P in Safari or the Slack desktop app. The highlighter and shortcuts have independent switches.
+
+**Unreleased:** Local builds also support ⌘K → ⌃⌥⇧⌘K (Hyper K). Version 1.1.0 only includes ⇧⌘P → ⌘K.
 
 | App | Homebrew cask | Bundle ID |
 | --- | --- | --- |
@@ -46,7 +48,7 @@ These local builds are for testing on the Mac that built them. They are not nota
 1. Click the stacked tabs for SaberGlow or the boxed ⌘ for SaberKeys in the menu bar. Neither app has a Dock icon.
 2. Choose **Open Accessibility Settings** and enable your app under **Privacy & Security → Accessibility**. Add the app with **+** if necessary. Each app has separate preferences and permissions. A rebuilt local app may require approval again.
 3. In Safari, switch to vertical tabs. The highlighter starts on. Choose an outline, a strip or both and adjust the color, widths, radius, padding and optional 10% tint. **Restore Style Defaults** resets appearance only.
-4. In SaberKeys, enable **⇧⌘P → ⌘K** separately for Safari and Slack. Both start off. Upgrading preserves your Safari choice and leaves Slack off. The shortcut uses the physical ANSI P and K positions. Extra Control, Option or Fn combinations pass through.
+4. In SaberKeys, enable **⇧⌘P → ⌘K** separately for Safari and Slack. In local builds, you can also enable **⌘K → Hyper K** separately for each app and bind ⌃⌥⇧⌘K to navigation inside the app or website. With both enabled, ⇧⌘P still sends plain ⌘K. All switches for shortcuts start off on a fresh install. Upgrading preserves saved choices. Only exact combinations on the physical ANSI P and K positions match.
 5. For daily use, put the app in Applications before enabling **Launch at login**. Approve the login item in System Settings if requested.
 
 To remove the utility, disable launch at login, quit from the menu, remove its Accessibility grant and remove the app. For Homebrew installations, run `brew uninstall --cask saberglow` or `brew uninstall --cask saberkeys`.
@@ -55,7 +57,7 @@ To remove the utility, disable launch at login, quit from the menu, remove its A
 
 Both apps use macOS Accessibility to locate the focused Safari window and selected tab. They inspect roles, numeric selection state, geometry and hit targets. Neither requests tab titles, page text, URLs or Screen Recording. There is no network client or telemetry. Only preferences persist.
 
-SaberGlow contains no keyboard tap. While an enabled app is frontmost, SaberKeys receives all its key-down and key-up events (including Slack message typing), checks the shortcut in memory and never logs keys. Switching apps mid-chord can interrupt a matching key release. Secure input and device restrictions may prevent remapping. A system pause affects both shortcuts. Check permissions and click **Resume Shortcuts**.
+SaberGlow contains no keyboard tap. While an enabled app is frontmost, SaberKeys receives all its key-down and key-up events (including Slack message typing), checks the shortcut in memory and never logs keys. Switching apps mid-chord can interrupt a matching key release. Secure input and device restrictions may prevent remapping. A system pause affects all shortcuts. Check permissions and click **Resume Shortcuts**.
 
 The transparent overlay ignores clicks and hides when Safari loses focus. Detection depends on the structure Safari exposes through Accessibility, including the observed `AXOpaqueProviderGroup` role. Changes to that structure can prevent detection. The app checks the center, top and bottom of the tab. A popover covering only a side edge can overlap the outline. Slow Accessibility responses can briefly hide it.
 

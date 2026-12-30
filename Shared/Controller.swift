@@ -64,6 +64,18 @@ final class Controller: NSObject, ObservableObject {
             reconcile()
         }
     }
+    @Published var safariHyperK = UserDefaults.standard.bool(forKey: "safariHyperK") {
+        didSet {
+            UserDefaults.standard.set(safariHyperK, forKey: "safariHyperK")
+            reconcile()
+        }
+    }
+    @Published var slackHyperK = UserDefaults.standard.bool(forKey: "slackHyperK") {
+        didSet {
+            UserDefaults.standard.set(slackHyperK, forKey: "slackHyperK")
+            reconcile()
+        }
+    }
     @Published private(set) var shortcutPaused = false
     @Published private(set) var failedApps: Set<String> = []
 
@@ -74,22 +86,24 @@ final class Controller: NSObject, ObservableObject {
 
     private func updateShortcut(_ front: FrontApp?) {
         let keyboard = system.keyboard
-        if !remap && !slackRemap && keyboard.paused { keyboard.resetPause() }
+        let safari = Mappings(palette: remap, hyperK: safariHyperK)
+        let slack = Mappings(palette: slackRemap, hyperK: slackHyperK)
+        if !safari.enabled && !slack.enabled && keyboard.paused { keyboard.resetPause() }
         if shortcutPaused != keyboard.paused { shortcutPaused = keyboard.paused }
 
         var failures = failedApps
-        if !remap { failures.remove("Safari") }
-        if !slackRemap { failures.remove("Slack") }
-        let app: String?
-        if remap, front?.safari != nil { app = "Safari" }
-        else if slackRemap, front?.bundle == "com.tinyspeck.slackmacgap" { app = "Slack" }
-        else { app = nil }
+        if !safari.enabled { failures.remove("Safari") }
+        if !slack.enabled { failures.remove("Slack") }
+        let target: (String, Mappings)?
+        if front?.safari != nil { target = ("Safari", safari) }
+        else if front?.bundle == "com.tinyspeck.slackmacgap" { target = ("Slack", slack) }
+        else { target = nil }
 
-        if let app, let front, !shortcutPaused {
-            if keyboard.setTarget(front.pid) { failures.remove(app) }
+        if let (app, mappings) = target, mappings.enabled, let front, !shortcutPaused {
+            if keyboard.setTarget(front.pid, mappings: mappings) { failures.remove(app) }
             else { failures.insert(app) }
         } else {
-            _ = keyboard.setTarget(nil)
+            _ = keyboard.setTarget(nil, mappings: Mappings())
         }
         if failures != failedApps { failedApps = failures }
     }

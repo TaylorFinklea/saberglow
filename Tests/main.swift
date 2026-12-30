@@ -95,21 +95,32 @@ expect(first == nil && elapsed == 0.3, "bound slow discovery")
 expect(cursor.find([1,2,3], before: 0.48, clock: { elapsed }) { $0 == 3 } == 3, "resume discovery")
 let combo: CGEventFlags = [.maskCommand, .maskShift]
 var rule = Shortcut()
+var mappings = Mappings(palette: true)
+let hyper: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
 func key(_ code: Int, _ flags: CGEventFlags, down: Bool = true, active: Bool = true,
-         repeating: Bool = false, mapped: Bool = false, suppress: Bool = false) {
+         repeating: Bool = false, mapped: Bool = false, hyperK: Bool = false, suppress: Bool = false) {
     let event = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(code),keyDown:down)!
     event.flags = flags
     var original: UniChar = 112
     event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &original)
     event.setIntegerValueField(.keyboardEventAutorepeat, value:repeating ? 1 : 0)
-    let pass = rule.apply(event, type:down ? .keyDown : .keyUp, active:active)
+    let pass = rule.apply(event, type:down ? .keyDown : .keyUp, active:active, mappings:mappings)
     expect(event.getIntegerValueField(.keyboardEventKeycode) == Int64(mapped ? kVK_ANSI_K : code), "key code")
     expect(pass != suppress, "repeat filtering")
     var actual: UniChar = 0
     var count = 0
     event.keyboardGetUnicodeString(maxStringLength: 1, actualStringLength: &count, unicodeString: &actual)
-    expect(actual == (mapped ? (flags.contains(.maskAlphaShift) ? 75 : 107) : 112), "characters")
-    expect(event.flags == (mapped ? flags.subtracting(.maskShift) : flags), "flags")
+    if hyperK {
+        let native = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_K), keyDown: down)!
+        native.flags = hyper.union(flags.intersection(.maskAlphaShift))
+        let expected = NSEvent(cgEvent: native)!
+        let rewritten = NSEvent(cgEvent: event)!
+        expect(rewritten.characters == expected.characters &&
+               rewritten.charactersIgnoringModifiers == expected.charactersIgnoringModifiers, "native Hyper K characters")
+    } else {
+        expect(actual == (mapped ? (flags.contains(.maskAlphaShift) ? 75 : 107) : 112), "characters")
+    }
+    expect(event.flags == (hyperK ? hyper.union(flags.intersection(.maskAlphaShift)) : mapped ? flags.subtracting(.maskShift) : flags), "flags")
 }
 key(kVK_ANSI_P, combo, active:false)
 key(kVK_ANSI_K, combo)
@@ -125,6 +136,30 @@ key(kVK_ANSI_P,[],down:false,mapped:true)
 key(kVK_ANSI_P,combo,down:false)
 key(kVK_ANSI_P,combo.union(.maskAlphaShift),mapped:true)
 key(kVK_ANSI_P,combo,down:false,active:false,mapped:true)
+
+key(kVK_ANSI_K, .maskCommand)
+mappings.hyperK = true
+key(kVK_ANSI_K, .maskCommand, repeating:true)
+key(kVK_ANSI_K, .maskCommand, down:false)
+key(kVK_ANSI_K, .maskCommand, active:false)
+key(kVK_ANSI_J, .maskCommand)
+for extra: CGEventFlags in [.maskShift, .maskControl, .maskAlternate, .maskSecondaryFn] {
+    key(kVK_ANSI_K, [.maskCommand, extra])
+}
+key(kVK_ANSI_K, hyper)
+key(kVK_ANSI_P, combo, mapped:true)
+key(kVK_ANSI_K, .maskCommand, hyperK:true)
+key(kVK_ANSI_K, .maskCommand, repeating:true, hyperK:true)
+key(kVK_ANSI_P, combo, down:false, mapped:true)
+key(kVK_ANSI_K, combo, repeating:true, suppress:true)
+mappings.hyperK = false
+key(kVK_ANSI_K, .maskCommand, repeating:true, suppress:true)
+key(kVK_ANSI_K, [], down:false, hyperK:true)
+key(kVK_ANSI_K, [], down:false)
+mappings = Mappings(hyperK: true)
+key(kVK_ANSI_P, combo)
+key(kVK_ANSI_K, [.maskCommand, .maskAlphaShift], hyperK:true)
+key(kVK_ANSI_K, .maskCommand, down:false, active:false, hyperK:true)
 
 _ = NSApplication.shared
 let overlay = Overlay()
@@ -167,7 +202,7 @@ func wait(_ limit: TimeInterval = 3, until done: () -> Bool) -> Bool {
     }
     return done()
 }
-for key in ["highlight", "remap", "slackRemap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
+for key in ["highlight", "remap", "slackRemap", "safariHyperK", "slackHyperK", "style"] { UserDefaults.standard.removeObject(forKey: key) }
 let placed = Placement(tab: tab, rail: tab.insetBy(dx: -8, dy: -80))
 let fake = FakeReader()
 fake.result = placed
@@ -181,7 +216,9 @@ final class FakeKeyboard: ShortcutTargeting {
     var fails = false
     var target: pid_t?
     func resetPause() { paused = false }
-    func setTarget(_ pid: pid_t?) -> Bool {
+    var mappings = Mappings()
+    func setTarget(_ pid: pid_t?, mappings: Mappings) -> Bool {
+        self.mappings = mappings
         target = pid
         return pid == nil || !fails
     }
@@ -194,7 +231,7 @@ let controller = Controller(system: System(
     keyboard: keyboard, login: { logins += 1; return .notRegistered },
     reader: { _ in fake },
     subscribe: { _, _, name, _ in asked.append(name); return answers.isEmpty ? .success : answers.removeFirst() }))
-expect(controller.remap && !controller.slackRemap, "upgrade keeps Safari only")
+expect(controller.remap && !controller.slackRemap && !controller.safariHyperK && !controller.slackHyperK, "upgrade keeps Safari only")
 expect(controller.status == "Accessibility needed" && !controller.overlay.isVisible, "no access")
 access = true
 controller.reconcile()
@@ -276,8 +313,34 @@ bundle = "com.tinyspeck.slackmacgap"
 front = 43
 controller.resumeShortcuts()
 expect(!controller.shortcutPaused && keyboard.target == 43, "explicit resume")
+for app in ["com.apple.Safari", "com.tinyspeck.slackmacgap"] {
+    bundle = app
+    let safari = app == "com.apple.Safari"
+    front = safari ? getpid() : 43
+    for palette in [false, true] {
+        for hyperK in [false, true] {
+            controller.remap = safari ? palette : !palette
+            controller.slackRemap = safari ? !palette : palette
+            controller.safariHyperK = safari ? hyperK : !hyperK
+            controller.slackHyperK = safari ? !hyperK : hyperK
+            expect(keyboard.target == (palette || hyperK ? front : nil), "target by enabled mappings")
+            expect(keyboard.mappings == Mappings(palette: palette, hyperK: hyperK), "independent mappings")
+            expect(UserDefaults.standard.bool(forKey: safari ? "safariHyperK" : "slackHyperK") == hyperK, "save Hyper K")
+        }
+    }
+}
+controller.slackRemap = false
+keyboard.fails = true
+controller.reconcile()
+expect(controller.failedApps == ["Slack"], "Hyper K alone reports failure")
+keyboard.fails = false
+keyboard.paused = true
+controller.reconcile()
+expect(controller.shortcutPaused && keyboard.target == nil, "Hyper K alone respects pause")
+controller.resumeShortcuts()
+expect(keyboard.target == 43 && keyboard.mappings == Mappings(hyperK: true), "resume Hyper K alone")
 bundle = "com.tinyspeck.slackmacgap.helper"
 controller.reconcile()
 expect(keyboard.target == nil, "exclude other processes")
-for key in ["highlight", "remap", "slackRemap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
+for key in ["highlight", "remap", "slackRemap", "safariHyperK", "slackHyperK", "style"] { UserDefaults.standard.removeObject(forKey: key) }
 print("\(checks) checks passed")

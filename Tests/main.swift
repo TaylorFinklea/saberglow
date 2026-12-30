@@ -161,7 +161,7 @@ func wait(_ limit: TimeInterval = 3, until done: () -> Bool) -> Bool {
     }
     return done()
 }
-for key in ["highlight", "remap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
+for key in ["highlight", "remap", "slackRemap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
 let placed = Placement(tab: tab, rail: tab.insetBy(dx: -8, dy: -80))
 let fake = FakeReader()
 fake.result = placed
@@ -170,10 +170,25 @@ var front: pid_t? = nil
 var logins = 0
 var answers: [AXError] = []
 var asked: [String] = []
+final class FakeKeyboard: ShortcutTargeting {
+    var paused = false
+    var fails = false
+    var target: pid_t?
+    func resetPause() { paused = false }
+    func setTarget(_ pid: pid_t?) -> Bool {
+        target = pid
+        return pid == nil || !fails
+    }
+}
+let keyboard = FakeKeyboard()
+var bundle = "com.apple.Safari"
+UserDefaults.standard.set(true, forKey: "remap")
 let controller = Controller(system: System(
-    trusted: { access }, safari: { front }, login: { logins += 1; return .notRegistered },
+    trusted: { access }, frontmost: { front.map { FrontApp(bundle: bundle, pid: $0) } },
+    keyboard: keyboard, login: { logins += 1; return .notRegistered },
     reader: { _ in fake },
     subscribe: { _, _, name, _ in asked.append(name); return answers.isEmpty ? .success : answers.removeFirst() }))
+expect(controller.remap && !controller.slackRemap, "upgrade keeps Safari only")
 expect(controller.status == "Accessibility needed" && !controller.overlay.isVisible, "no access")
 access = true
 controller.reconcile()
@@ -216,5 +231,47 @@ expect(!controller.overlay.isVisible, "ignore a read that finishes after switchi
 expect(logins == 1, "no login check while tracking")
 NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: nil)
 expect(logins == 2, "check login when the panel opens")
-for key in ["highlight", "remap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
+expect(keyboard.target == getpid(), "Safari shortcut with highlighting off")
+bundle = "com.tinyspeck.slackmacgap"
+front = 42
+controller.enabled = true
+expect(keyboard.target == nil && controller.status == "Waiting for Safari", "Slack requires opt-in")
+controller.slackRemap = true
+expect(keyboard.target == 42 && !controller.overlay.isVisible, "Slack shortcut without overlay")
+controller.enabled = false
+controller.remap = false
+expect(keyboard.target == 42, "independent Slack shortcut")
+access = false
+controller.reconcile()
+expect(keyboard.target == nil, "detach on permission loss")
+access = true
+front = 43
+controller.reconcile()
+expect(keyboard.target == 43, "recover with new Slack PID")
+keyboard.fails = true
+controller.reconcile()
+expect(controller.failedApps == ["Slack"], "Slack failure")
+keyboard.fails = false
+bundle = "com.apple.Safari"
+front = getpid()
+controller.reconcile()
+expect(keyboard.target == nil, "Slack consent excludes Safari")
+controller.remap = true
+expect(keyboard.target == getpid() && controller.failedApps == ["Slack"], "Safari success preserves Slack warning")
+controller.slackRemap = false
+expect(controller.failedApps.isEmpty, "disable clears warning")
+controller.slackRemap = true
+keyboard.paused = true
+controller.reconcile()
+expect(controller.shortcutPaused && keyboard.target == nil, "pause detaches")
+controller.remap = false
+expect(keyboard.paused, "one switch cannot resume the other")
+bundle = "com.tinyspeck.slackmacgap"
+front = 43
+controller.resumeShortcuts()
+expect(!controller.shortcutPaused && keyboard.target == 43, "explicit resume")
+bundle = "com.tinyspeck.slackmacgap.helper"
+controller.reconcile()
+expect(keyboard.target == nil, "exclude other processes")
+for key in ["highlight", "remap", "slackRemap", "style"] { UserDefaults.standard.removeObject(forKey: key) }
 print("\(checks) checks passed")

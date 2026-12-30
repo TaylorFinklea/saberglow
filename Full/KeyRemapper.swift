@@ -23,11 +23,17 @@ struct Shortcut {
     }
 }
 
-final class KeyRemapper {
+protocol ShortcutTargeting {
+    var paused: Bool { get }
+    func resetPause()
+    func setTarget(_ target: pid_t?) -> Bool
+}
+
+final class KeyRemapper: ShortcutTargeting {
     private var tap: CFMachPort?
     private var shortcut = Shortcut()
     private var pid: pid_t?
-    private var paused = false
+    private(set) var paused = false
 
     func resetPause() { paused = false }
 

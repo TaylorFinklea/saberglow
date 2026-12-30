@@ -21,14 +21,24 @@ enum SampleState {
     }
 }
 
+struct FrontApp {
+    let bundle: String
+    let pid: pid_t
+
+    var safari: pid_t? { bundle == "com.apple.Safari" ? pid : nil }
+}
+
 // What the controller asks of macOS. Tests replace these.
 struct System {
     var trusted: () -> Bool = { AXIsProcessTrusted() }
-    var safari: () -> pid_t? = {
-        guard let front = NSWorkspace.shared.frontmostApplication,
-              front.bundleIdentifier == "com.apple.Safari" else { return nil }
-        return front.processIdentifier
+    var frontmost: () -> FrontApp? = {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              let bundle = app.bundleIdentifier else { return nil }
+        return FrontApp(bundle: bundle, pid: app.processIdentifier)
     }
+    #if REMAPPER
+    var keyboard: ShortcutTargeting = KeyRemapper()
+    #endif
     var login: () -> SMAppService.Status = { SMAppService.mainApp.status }
     var reader: (pid_t) -> TabReader = { Reader(pid: $0) }
     var subscribe: (AXObserver, AXUIElement, String, UnsafeMutableRawPointer) -> AXError = {
@@ -44,13 +54,45 @@ final class Controller: NSObject, ObservableObject {
     #if REMAPPER
     @Published var remap = UserDefaults.standard.bool(forKey: "remap") {
         didSet {
-            if !remap { keyboard.resetPause() }
             UserDefaults.standard.set(remap, forKey: "remap")
             reconcile()
         }
     }
-    private let keyboard = KeyRemapper()
-    @Published private(set) var keyFailed = false
+    @Published var slackRemap = UserDefaults.standard.bool(forKey: "slackRemap") {
+        didSet {
+            UserDefaults.standard.set(slackRemap, forKey: "slackRemap")
+            reconcile()
+        }
+    }
+    @Published private(set) var shortcutPaused = false
+    @Published private(set) var failedApps: Set<String> = []
+
+    func resumeShortcuts() {
+        system.keyboard.resetPause()
+        reconcile()
+    }
+
+    private func updateShortcut(_ front: FrontApp?) {
+        let keyboard = system.keyboard
+        if !remap && !slackRemap && keyboard.paused { keyboard.resetPause() }
+        if shortcutPaused != keyboard.paused { shortcutPaused = keyboard.paused }
+
+        var failures = failedApps
+        if !remap { failures.remove("Safari") }
+        if !slackRemap { failures.remove("Slack") }
+        let app: String?
+        if remap, front?.safari != nil { app = "Safari" }
+        else if slackRemap, front?.bundle == "com.tinyspeck.slackmacgap" { app = "Slack" }
+        else { app = nil }
+
+        if let app, let front, !shortcutPaused {
+            if keyboard.setTarget(front.pid) { failures.remove(app) }
+            else { failures.insert(app) }
+        } else {
+            _ = keyboard.setTarget(nil)
+        }
+        if failures != failedApps { failedApps = failures }
+    }
     #endif
     @Published private(set) var trusted: Bool
     @Published private(set) var status = "Waiting for Safari"
@@ -117,11 +159,10 @@ final class Controller: NSObject, ObservableObject {
     func reconcile() {
         let access = system.trusted()
         if trusted != access { trusted = access }
-        let target = access ? system.safari() : nil
+        let front = access ? system.frontmost() : nil
+        let target = front?.safari
         #if REMAPPER
-        let failed = !keyboard.setTarget(remap ? target : nil)
-        if failed, target != nil { keyFailed = true }
-        else if !remap || target != nil { if keyFailed { keyFailed = false } }
+        updateShortcut(front)
         #endif
         if pid != target || !enabled {
             if let observing {
@@ -205,7 +246,7 @@ final class Controller: NSObject, ObservableObject {
                 let finish = ProcessInfo.processInfo.systemUptime
                 let current = self.sampleState.finish(elapsed: finish - now)
                 guard self.reader === reader else { self.sample(); return }
-                guard self.system.safari() == self.pid else { self.reconcile(); return }
+                guard self.system.frontmost()?.safari == self.pid else { self.reconcile(); return }
                 guard current else {
                     self.overlay.show(nil, style: self.style)
                     self.sample()

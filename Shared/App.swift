@@ -71,16 +71,24 @@ struct SettingsPanel: View {
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain)
             }
             if !model.trusted {
+                #if REMAPPER
+                Text("Allow Accessibility for Safari highlighting and enabled shortcuts.").font(.callout)
+                #else
                 Text("Allow Accessibility to locate the selected Safari tab.").font(.callout)
+                #endif
                 Button("Open Accessibility Settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                 }
             }
             Toggle("Highlight active tab", isOn: $model.enabled)
             #if REMAPPER
-            Toggle("Safari only     ⇧⌘P  →  ⌘K", isOn: $model.remap)
-            if model.keyFailed {
-                Text("Shortcut paused. Check Accessibility and device policy, then toggle it off and on.").foregroundStyle(.orange)
+            Toggle("Safari     ⇧⌘P  →  ⌘K", isOn: $model.remap)
+            Toggle("Slack     ⇧⌘P  →  ⌘K", isOn: $model.slackRemap)
+            if model.shortcutPaused {
+                Text("All shortcuts paused.").foregroundStyle(.orange)
+                Button("Resume Shortcuts") { model.resumeShortcuts() }
+            } else if !model.failedApps.isEmpty {
+                Text("Shortcut unavailable in \(model.failedApps.sorted().joined(separator: ", ")). Check Accessibility and device policy.").foregroundStyle(.orange)
             }
             #endif
             Divider()

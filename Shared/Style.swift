@@ -5,11 +5,11 @@ enum Mark: String, CaseIterable, Codable {
 }
 
 struct Style: Codable, Equatable {
-    var mark = Mark.both
+    var mark = Mark.outline
     var width = 2.0
     var strip = 3.0
-    var radius = 8.0
-    var padding = 2.0
+    var radius = 18.0
+    var padding = 0.0
     var tint = false
     var rgb = 0xFF4FD8
 

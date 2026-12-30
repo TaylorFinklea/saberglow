@@ -10,8 +10,14 @@ let name = "SafariTest." + UUID().uuidString
 let defaults = UserDefaults(suiteName: name)!
 defer { defaults.removePersistentDomain(forName: name) }
 var style = Style.load(defaults)
-expect(style.mark == .both && !style.tint && style.rgb == 0xFF4FD8, "palette")
-expect([style.width, style.strip, style.radius, style.padding] == [2,3,8,2], "geometry")
+expect(style.mark == .outline && !style.tint && style.rgb == 0xFF4FD8, "palette")
+expect([style.width, style.strip, style.radius, style.padding] == [2,3,18,0], "geometry")
+var previous = Style()
+previous.mark = .both
+previous.radius = 8
+previous.padding = 2
+previous.save(defaults)
+expect(Style.load(defaults) == previous, "preserve saved legacy appearance")
 style.color = .green
 style.mark = .strip
 style.tint = true
@@ -126,7 +132,7 @@ expect(overlay.ignoresMouseEvents && !overlay.canBecomeKey && !overlay.canBecome
 expect(overlay.collectionBehavior.contains(.fullScreenAuxiliary), "fullscreen")
 let tab = CGRect(x:100,y:200,width:36,height:36)
 overlay.show(Placement(tab:tab,rail:tab.insetBy(dx:-8,dy:-80)),style:Style())
-expect(overlay.isVisible && overlay.frame.size == CGSize(width:40,height:40), "show panel")
+expect(overlay.isVisible && overlay.frame.size == tab.size, "show panel")
 overlay.show(nil,style:Style())
 expect(!overlay.isVisible,"hide panel")
 

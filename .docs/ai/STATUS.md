@@ -1,11 +1,12 @@
 # SaberGlow and SaberKeys
-As of 2026-12-30
+As of 2026-12-31
 
 ## Now
-### [done] Hyper K in local builds
+### [done] Hyper K and rounded outlines
 - Safari and Slack can each send ⌃⌥⇧⌘K for ⌘K while ⇧⌘P still sends ⌘K
+- Both apps use rounded outlines by default and keep saved styles
 
-### [done] 1.1.0 Slack desktop shortcut
+### [done] Slack desktop shortcut
 - SaberKeys can remap ⇧⌘P to ⌘K independently in Slack and Safari
 
 ### [done] 1.0.1 fixes
@@ -14,7 +15,7 @@ As of 2026-12-30
 ## Needs you
 
 ## Recently delivered
-- 2026-12-30 Added separate Hyper K switches for Safari and Slack locally
+- 2026-12-31 Published both apps at 1.2.0 for direct download and Homebrew
 - 2026-12-30 Published both apps at 1.1.0 for direct download and Homebrew
 - 2026-12-22 SaberGlow and SaberKeys 1.0.1 published with updated Homebrew casks
 - 2026-12-21 SaberGlow and SaberKeys 1.0.0 published with Homebrew casks

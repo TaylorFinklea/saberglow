@@ -1,8 +1,8 @@
 # SaberGlow and SaberKeys
 
-SaberGlow marks the active vertical tab in Safari with a bright outline, a left accent strip, or both. SaberKeys includes the same highlighter and an optional shortcut that sends ⌘K when you press ⇧⌘P in Safari or the Slack desktop app. The highlighter and shortcuts have independent switches.
+SaberGlow marks the active vertical tab in Safari with a bright outline, a left accent strip, or both. SaberKeys includes the same highlighter and two optional shortcuts for Safari and the Slack desktop app, ⇧⌘P → ⌘K and ⌘K → ⌃⌥⇧⌘K (Hyper K). The highlighter and shortcuts have independent switches.
 
-**Unreleased:** Local builds also support ⌘K → ⌃⌥⇧⌘K (Hyper K). Version 1.1.0 only includes ⇧⌘P → ⌘K.
+Both apps now default to a 2 pt outline with 18 pt corners and no padding. If you never changed the style, you’ll see the new look on upgrade. Saved styles stay the same.
 
 | App | Homebrew cask | Bundle ID |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ These local builds are for testing on the Mac that built them. They are not nota
 1. Click the stacked tabs for SaberGlow or the boxed ⌘ for SaberKeys in the menu bar. Neither app has a Dock icon.
 2. Choose **Open Accessibility Settings** and enable your app under **Privacy & Security → Accessibility**. Add the app with **+** if necessary. Each app has separate preferences and permissions. A rebuilt local app may require approval again.
 3. In Safari, switch to vertical tabs. The highlighter starts on. Choose an outline, a strip or both and adjust the color, widths, radius, padding and optional 10% tint. **Restore Style Defaults** resets appearance only.
-4. In SaberKeys, enable **⇧⌘P → ⌘K** separately for Safari and Slack. In local builds, you can also enable **⌘K → Hyper K** separately for each app and bind ⌃⌥⇧⌘K to navigation inside the app or website. With both enabled, ⇧⌘P still sends plain ⌘K. All switches for shortcuts start off on a fresh install. Upgrading preserves saved choices. Only exact combinations on the physical ANSI P and K positions match.
+4. In SaberKeys, enable **⇧⌘P → ⌘K** separately for Safari and Slack. You can also enable **⌘K → Hyper K** separately for each app and bind ⌃⌥⇧⌘K to navigation inside the app or website. With both enabled, ⇧⌘P still sends plain ⌘K. All switches for shortcuts start off on a fresh install. Upgrading preserves saved choices. Only exact combinations on the physical ANSI P and K positions match.
 5. For daily use, put the app in Applications before enabling **Launch at login**. Approve the login item in System Settings if requested.
 
 To remove the utility, disable launch at login, quit from the menu, remove its Accessibility grant and remove the app. For Homebrew installations, run `brew uninstall --cask saberglow` or `brew uninstall --cask saberkeys`.
